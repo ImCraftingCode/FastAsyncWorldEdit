@@ -1,7 +1,9 @@
 package com.fastasyncworldedit.core.util;
 
 import java.io.FileNotFoundException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 public class CleanTextureUtil extends TextureUtil {
 
@@ -12,6 +14,22 @@ public class CleanTextureUtil extends TextureUtil {
         super(parent.getFolder());
         this.min = minPercent;
         this.max = maxPercent;
+
+        // Defensive check: ensure parent has valid data
+        if (parent.distances == null || parent.distances.length == 0) {
+            // Initialize with empty arrays if parent has no data
+            this.validMixBiomeColors = parent.validMixBiomeColors;
+            this.validMixBiomeIds = parent.validMixBiomeIds;
+            this.validBiomes = parent.validBiomes;
+            this.blockColors = parent.blockColors;
+            this.blockDistance = parent.blockDistance;
+            this.distances = new long[0];
+            this.validColors = new int[0];
+            this.validBlockIds = new int[0];
+            this.calculateLayerArrays();
+            return;
+        }
+
         int minIndex = (parent.distances.length - 1) * minPercent / 100;
         int maxIndex = (parent.distances.length - 1) * maxPercent / 100;
         long min = parent.distances[minIndex];
@@ -27,17 +45,32 @@ public class CleanTextureUtil extends TextureUtil {
         this.blockColors = parent.blockColors;
         this.blockDistance = parent.blockDistance;
         this.distances = Arrays.copyOfRange(parent.blockDistance, minIndex, maxIndex + 1);
-        this.validColors = new int[distances.length];
-        this.validBlockIds = new int[distances.length];
-        for (int i = 0, j = 0; i < parent.validBlockIds.length; i++) {
-            int combined = parent.validBlockIds[i];
-            long distance = parent.blockDistance[combined];
-            if (distance >= min && distance <= max) {
-                int color = parent.validColors[i];
-                this.validColors[j] = color;
-                this.validBlockIds[j++] = combined;
+
+        // Use dynamic lists to avoid ArrayIndexOutOfBoundsException when filtering
+        List<Integer> validColorsList = new ArrayList<>();
+        List<Integer> validBlockIdsList = new ArrayList<>();
+
+        // Defensive check: ensure parent arrays are valid
+        if (parent.validBlockIds != null && parent.validColors != null && parent.blockDistance != null) {
+            int arrayLength = Math.min(parent.validBlockIds.length, parent.validColors.length);
+            for (int i = 0; i < arrayLength; i++) {
+                int combined = parent.validBlockIds[i];
+                // Bounds check: ensure combined is within blockDistance array
+                if (combined >= 0 && combined < parent.blockDistance.length) {
+                    long distance = parent.blockDistance[combined];
+                    if (distance >= min && distance <= max) {
+                        int color = parent.validColors[i];
+                        validColorsList.add(color);
+                        validBlockIdsList.add(combined);
+                    }
+                }
             }
         }
+
+        // Convert lists to arrays
+        this.validColors = validColorsList.stream().mapToInt(Integer::intValue).toArray();
+        this.validBlockIds = validBlockIdsList.stream().mapToInt(Integer::intValue).toArray();
+
         this.calculateLayerArrays();
     }
 

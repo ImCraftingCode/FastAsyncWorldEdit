@@ -1,7 +1,9 @@
 package com.fastasyncworldedit.core.util;
 
 import java.io.FileNotFoundException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 public class CleanTextureUtil extends TextureUtil {
 
@@ -27,17 +29,25 @@ public class CleanTextureUtil extends TextureUtil {
         this.blockColors = parent.blockColors;
         this.blockDistance = parent.blockDistance;
         this.distances = Arrays.copyOfRange(parent.blockDistance, minIndex, maxIndex + 1);
-        this.validColors = new int[distances.length];
-        this.validBlockIds = new int[distances.length];
-        for (int i = 0, j = 0; i < parent.validBlockIds.length; i++) {
+
+        // Use dynamic lists to avoid ArrayIndexOutOfBoundsException when filtering
+        List<Integer> validColorsList = new ArrayList<>();
+        List<Integer> validBlockIdsList = new ArrayList<>();
+
+        for (int i = 0; i < parent.validBlockIds.length; i++) {
             int combined = parent.validBlockIds[i];
             long distance = parent.blockDistance[combined];
             if (distance >= min && distance <= max) {
                 int color = parent.validColors[i];
-                this.validColors[j] = color;
-                this.validBlockIds[j++] = combined;
+                validColorsList.add(color);
+                validBlockIdsList.add(combined);
             }
         }
+
+        // Convert lists to arrays
+        this.validColors = validColorsList.stream().mapToInt(Integer::intValue).toArray();
+        this.validBlockIds = validBlockIdsList.stream().mapToInt(Integer::intValue).toArray();
+
         this.calculateLayerArrays();
     }
 

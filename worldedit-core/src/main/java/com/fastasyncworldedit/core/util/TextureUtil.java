@@ -675,13 +675,20 @@ public class TextureUtil implements TextureHolder {
      * @return matching block
      */
     public BlockType getNearestBlock(int color) {
+        // Defensive check: ensure arrays are valid and not empty
+        if (validColors == null || validBlockIds == null || validColors.length == 0) {
+            LOGGER.warn("No valid colors available for block matching");
+            return null;
+        }
+
         long min = Long.MAX_VALUE;
         int closest = 0;
         int red1 = (color >> 16) & 0xFF;
         int green1 = (color >> 8) & 0xFF;
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
-        for (int i = 0; i < validColors.length; i++) {
+        int maxIndex = Math.min(validColors.length, validBlockIds.length);
+        for (int i = 0; i < maxIndex; i++) {
             int other = validColors[i];
             if (((other >> 24) & 0xFF) == alpha) {
                 long distance = colorDistance(red1, green1, blue1, other);
@@ -704,13 +711,20 @@ public class TextureUtil implements TextureHolder {
      * @return matching block
      */
     public BlockType getNextNearestBlock(int color) {
+        // Defensive check: ensure arrays are valid and not empty
+        if (validColors == null || validBlockIds == null || validColors.length == 0) {
+            LOGGER.warn("No valid colors available for block matching");
+            return null;
+        }
+
         long min = Long.MAX_VALUE;
         int closest = 0;
         int red1 = (color >> 16) & 0xFF;
         int green1 = (color >> 8) & 0xFF;
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
-        for (int i = 0; i < validColors.length; i++) {
+        int maxIndex = Math.min(validColors.length, validBlockIds.length);
+        for (int i = 0; i < maxIndex; i++) {
             int other = validColors[i];
             if (other != color && ((other >> 24) & 0xFF) == alpha) {
                 long distance = colorDistance(red1, green1, blue1, other);
@@ -730,13 +744,20 @@ public class TextureUtil implements TextureHolder {
      * Returns the block combined ids as an array.
      */
     public BlockType[] getNearestLayer(int color) {
+        // Defensive check: ensure arrays are valid and not empty
+        if (validLayerColors == null || validLayerBlocks == null || validLayerColors.length == 0) {
+            LOGGER.warn("No valid layer colors available for block matching");
+            return null;
+        }
+
         int[] closest = null;
         long min = Long.MAX_VALUE;
         int red1 = (color >> 16) & 0xFF;
         int green1 = (color >> 8) & 0xFF;
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
-        for (int i = 0; i < validLayerColors.length; i++) {
+        int maxIndex = Math.min(validLayerColors.length, validLayerBlocks.length);
+        for (int i = 0; i < maxIndex; i++) {
             int other = validLayerColors[i];
             if (((other >> 24) & 0xFF) == alpha) {
                 long distance = colorDistance(red1, green1, blue1, other);
@@ -745,6 +766,9 @@ public class TextureUtil implements TextureHolder {
                     closest = validLayerBlocks[i];
                 }
             }
+        }
+        if (closest == null || closest.length < 2) {
+            return null;
         }
         BlockType[] result = new BlockType[2];
         result[0] = BlockTypesCache.values[closest[0]];
@@ -912,6 +936,11 @@ public class TextureUtil implements TextureHolder {
         Int2ObjectOpenHashMap<Integer> colorMap = new Int2ObjectOpenHashMap<>();
         Int2ObjectOpenHashMap<Long> distanceMap = new Int2ObjectOpenHashMap<>();
         Gson gson = new Gson();
+        // Track missing assets to avoid spam logging
+        Set<String> missingModels = new HashSet<>();
+        Set<String> missingTextures = new HashSet<>();
+        int processedBlocks = 0;
+
         if (folder.exists()) {
             // Get all the jar files
             File[] files = folder.listFiles((dir, name) -> name.endsWith(".jar"));
@@ -926,13 +955,16 @@ public class TextureUtil implements TextureHolder {
             if (files != null && (files.length > 0)) {
                 for (File file : files) {
                     ZipFile zipFile = new ZipFile(file);
+                    LOGGER.info("Loading textures from: {}", file.getName());
 
                     // Get all the groups in the current jar
                     // The vanilla textures are in `assets/minecraft`
                     // A jar may contain textures for multiple mods
+                    // NOTE: MC 1.21.11+ uses assets/%1$s/items/%2$s.json instead of models/item
                     String[] modelsDir = {
                             "assets/%1$s/models/block/%2$s.json",
-                            "assets/%1$s/models/item/%2$s.json"
+                            "assets/%1$s/models/item/%2$s.json",
+                            "assets/%1$s/items/%2$s.json"  // MC 1.21.11+ format
                     };
                     String texturesDir = "assets/%1$s/textures/%2$s.png";
 
@@ -956,17 +988,19 @@ public class TextureUtil implements TextureHolder {
                         String name = split.length == 1 ? id : split[1];
                         String nameSpace = split.length == 1 ? "" : split[0];
 
-                        // Read models
+                        // Read models - try all possible paths (old and new format)
                         ZipEntry entry = null;
+                        String foundPath = null;
                         for (final String dir : modelsDir) {
                             String modelFileName = String.format(dir, nameSpace, name);
                             if ((entry = getEntry(zipFile, modelFileName)) != null) {
+                                foundPath = modelFileName;
                                 break;
                             }
                         }
                         if (entry == null) {
-                            final String[] dirs = Arrays.stream(modelsDir).map(s -> String.format(s, nameSpace, name)).toArray(String[]::new);
-                            LOGGER.error("Cannot find {} in {}", dirs, file);
+                            // Track missing model for summary logging (not an error, just skipped)
+                            missingModels.add(id);
                             continue;
                         }
 
@@ -1004,13 +1038,15 @@ public class TextureUtil implements TextureHolder {
 
                         BufferedImage image = readImage(zipFile, textureFileName);
                         if (image == null) {
-                            LOGGER.error("Cannot find {}", textureFileName);
+                            // Track missing texture for summary logging (not an error, just skipped)
+                            missingTextures.add(textureFileName);
                             continue;
                         }
                         int color = ImageUtil.getColor(image);
                         long distance = getDistance(image, color);
                         distanceMap.put(combined, (Long) distance);
                         colorMap.put(combined, (Integer) color);
+                        processedBlocks++;
                     }
                     Integer grass = null;
                     {
@@ -1120,15 +1156,43 @@ public class TextureUtil implements TextureHolder {
             blockDistance[entry.getIntKey()] = entry.getValue();
         }
         calculateLayerArrays();
+
+        // Log summary of texture loading
+        LOGGER.info("Texture loading complete: {} blocks processed, {} valid colors found", processedBlocks, colorMap.size());
+        if (!missingModels.isEmpty()) {
+            LOGGER.warn("Skipped {} blocks due to missing model files (this is normal for non-full blocks or newer MC versions)", missingModels.size());
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Missing models (first 10): {}", missingModels.stream().limit(10).toList());
+            }
+        }
+        if (!missingTextures.isEmpty()) {
+            LOGGER.warn("Skipped {} blocks due to missing texture files", missingTextures.size());
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Missing textures (first 10): {}", missingTextures.stream().limit(10).toList());
+            }
+        }
+        if (validColors.length == 0) {
+            LOGGER.error("No valid block colors loaded! This will cause issues with texture-based operations.");
+            LOGGER.error("Please verify your Minecraft client jar is in the textures folder and is not corrupted.");
+        }
     }
 
     protected void calculateLayerArrays() {
+        // Defensive check: ensure arrays are valid before processing
+        if (validBlockIds == null || validColors == null || validBlockIds.length == 0 || validColors.length == 0) {
+            LOGGER.warn("Cannot calculate layer arrays: validBlockIds or validColors is empty");
+            this.validLayerColors = new int[0];
+            this.validLayerBlocks = new int[0][];
+            return;
+        }
+
         Int2ObjectOpenHashMap<int[]> colorLayerMap = new Int2ObjectOpenHashMap<>();
-        for (int i = 0; i < validBlockIds.length; i++) {
+        int maxIndex = Math.min(validBlockIds.length, validColors.length);
+        for (int i = 0; i < maxIndex; i++) {
             int color = validColors[i];
             int combined = validBlockIds[i];
             if (hasAlpha(color)) {
-                for (int j = 0; j < validBlockIds.length; j++) {
+                for (int j = 0; j < maxIndex; j++) {
                     int colorOther = validColors[j];
                     if (!hasAlpha(colorOther)) {
                         int combinedOther = validBlockIds[j];
@@ -1157,6 +1221,12 @@ public class TextureUtil implements TextureHolder {
     }
 
     protected BlockType getNearestBlock(int color, boolean darker) {
+        // Defensive check: ensure arrays are valid and not empty
+        if (validColors == null || validBlockIds == null || validColors.length == 0) {
+            LOGGER.warn("No valid colors available for block matching");
+            return null;
+        }
+
         long min = Long.MAX_VALUE;
         int closest = 0;
         int red1 = (color >> 16) & 0xFF;
@@ -1164,7 +1234,8 @@ public class TextureUtil implements TextureHolder {
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
         int intensity1 = 2 * red1 + 4 * green1 + 3 * blue1;
-        for (int i = 0; i < validColors.length; i++) {
+        int maxIndex = Math.min(validColors.length, validBlockIds.length);
+        for (int i = 0; i < maxIndex; i++) {
             int other = validColors[i];
             if (other != color && ((other >> 24) & 0xFF) == alpha) {
                 int red2 = (other >> 16) & 0xFF;

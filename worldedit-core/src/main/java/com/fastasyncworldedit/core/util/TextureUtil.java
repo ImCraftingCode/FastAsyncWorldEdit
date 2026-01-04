@@ -701,6 +701,10 @@ public class TextureUtil implements TextureHolder {
         if (min == Long.MAX_VALUE) {
             return null;
         }
+        // Bounds check: ensure closest is valid index into BlockTypesCache.values
+        if (closest < 0 || closest >= BlockTypesCache.values.length) {
+            return null;
+        }
         return BlockTypesCache.values[closest];
     }
 
@@ -737,6 +741,10 @@ public class TextureUtil implements TextureHolder {
         if (min == Long.MAX_VALUE) {
             return null;
         }
+        // Bounds check: ensure closest is valid index into BlockTypesCache.values
+        if (closest < 0 || closest >= BlockTypesCache.values.length) {
+            return null;
+        }
         return BlockTypesCache.values[closest];
     }
 
@@ -768,6 +776,11 @@ public class TextureUtil implements TextureHolder {
             }
         }
         if (closest == null || closest.length < 2) {
+            return null;
+        }
+        // Bounds check: ensure block IDs are valid indices into BlockTypesCache.values
+        if (closest[0] < 0 || closest[0] >= BlockTypesCache.values.length ||
+            closest[1] < 0 || closest[1] >= BlockTypesCache.values.length) {
             return null;
         }
         BlockType[] result = new BlockType[2];
@@ -1151,13 +1164,32 @@ public class TextureUtil implements TextureHolder {
         validBlockIds = new int[colorMap.size()];
         validColors = new int[colorMap.size()];
         int index = 0;
+        int skippedInvalidIds = 0;
         for (Int2ObjectMap.Entry<Integer> entry : colorMap.int2ObjectEntrySet()) {
             int combinedId = entry.getIntKey();
             int color = entry.getValue();
+            // Validate block ID is within bounds before storing
+            if (combinedId < 0 || combinedId >= blockColors.length || combinedId >= BlockTypesCache.values.length) {
+                LOGGER.warn("Skipping invalid block ID {} (out of bounds for BlockTypesCache.values.length={})",
+                    combinedId, BlockTypesCache.values.length);
+                skippedInvalidIds++;
+                continue;
+            }
             blockColors[combinedId] = color;
             validBlockIds[index] = combinedId;
             validColors[index] = color;
             index++;
+        }
+        // Trim arrays if we skipped any invalid IDs
+        if (skippedInvalidIds > 0) {
+            int validCount = index;
+            int[] trimmedBlockIds = new int[validCount];
+            int[] trimmedColors = new int[validCount];
+            System.arraycopy(validBlockIds, 0, trimmedBlockIds, 0, validCount);
+            System.arraycopy(validColors, 0, trimmedColors, 0, validCount);
+            validBlockIds = trimmedBlockIds;
+            validColors = trimmedColors;
+            LOGGER.warn("Skipped {} blocks with invalid IDs during texture loading", skippedInvalidIds);
         }
         ArrayList<Long> distances = new ArrayList<>(distanceMap.values());
         Collections.sort(distances);
@@ -1270,6 +1302,10 @@ public class TextureUtil implements TextureHolder {
             return null;
         }
 
+        // Bounds check: ensure closest is valid index into BlockTypesCache.values
+        if (closest < 0 || closest >= BlockTypesCache.values.length) {
+            return null;
+        }
         return BlockTypesCache.values[closest];
     }
 

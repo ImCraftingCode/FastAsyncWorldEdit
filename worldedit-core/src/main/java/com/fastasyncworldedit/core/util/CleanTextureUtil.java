@@ -14,6 +14,22 @@ public class CleanTextureUtil extends TextureUtil {
         super(parent.getFolder());
         this.min = minPercent;
         this.max = maxPercent;
+
+        // Defensive check: ensure parent has valid data
+        if (parent.distances == null || parent.distances.length == 0) {
+            // Initialize with empty arrays if parent has no data
+            this.validMixBiomeColors = parent.validMixBiomeColors;
+            this.validMixBiomeIds = parent.validMixBiomeIds;
+            this.validBiomes = parent.validBiomes;
+            this.blockColors = parent.blockColors;
+            this.blockDistance = parent.blockDistance;
+            this.distances = new long[0];
+            this.validColors = new int[0];
+            this.validBlockIds = new int[0];
+            this.calculateLayerArrays();
+            return;
+        }
+
         int minIndex = (parent.distances.length - 1) * minPercent / 100;
         int maxIndex = (parent.distances.length - 1) * maxPercent / 100;
         long min = parent.distances[minIndex];

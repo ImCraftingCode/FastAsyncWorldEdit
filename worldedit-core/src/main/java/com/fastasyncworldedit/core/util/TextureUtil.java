@@ -675,9 +675,8 @@ public class TextureUtil implements TextureHolder {
      * @return matching block
      */
     public BlockType getNearestBlock(int color) {
-        // Defensive check: ensure arrays are valid and not empty
-        if (validColors == null || validBlockIds == null || validColors.length == 0) {
-            LOGGER.warn("No valid colors available for block matching");
+        // Defensive check: ensure arrays are valid
+        if (validColors == null || validBlockIds == null) {
             return null;
         }
 
@@ -687,6 +686,7 @@ public class TextureUtil implements TextureHolder {
         int green1 = (color >> 8) & 0xFF;
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
+        // Use Math.min to prevent array index issues if lengths don't match
         int maxIndex = Math.min(validColors.length, validBlockIds.length);
         for (int i = 0; i < maxIndex; i++) {
             int other = validColors[i];
@@ -711,9 +711,8 @@ public class TextureUtil implements TextureHolder {
      * @return matching block
      */
     public BlockType getNextNearestBlock(int color) {
-        // Defensive check: ensure arrays are valid and not empty
-        if (validColors == null || validBlockIds == null || validColors.length == 0) {
-            LOGGER.warn("No valid colors available for block matching");
+        // Defensive check: ensure arrays are valid
+        if (validColors == null || validBlockIds == null) {
             return null;
         }
 
@@ -723,6 +722,7 @@ public class TextureUtil implements TextureHolder {
         int green1 = (color >> 8) & 0xFF;
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
+        // Use Math.min to prevent array index issues if lengths don't match
         int maxIndex = Math.min(validColors.length, validBlockIds.length);
         for (int i = 0; i < maxIndex; i++) {
             int other = validColors[i];
@@ -744,9 +744,8 @@ public class TextureUtil implements TextureHolder {
      * Returns the block combined ids as an array.
      */
     public BlockType[] getNearestLayer(int color) {
-        // Defensive check: ensure arrays are valid and not empty
-        if (validLayerColors == null || validLayerBlocks == null || validLayerColors.length == 0) {
-            LOGGER.warn("No valid layer colors available for block matching");
+        // Defensive check: ensure arrays are valid
+        if (validLayerColors == null || validLayerBlocks == null) {
             return null;
         }
 
@@ -756,6 +755,7 @@ public class TextureUtil implements TextureHolder {
         int green1 = (color >> 8) & 0xFF;
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
+        // Use Math.min to prevent array index issues if lengths don't match
         int maxIndex = Math.min(validLayerColors.length, validLayerBlocks.length);
         for (int i = 0; i < maxIndex; i++) {
             int other = validLayerColors[i];
@@ -852,6 +852,12 @@ public class TextureUtil implements TextureHolder {
     protected boolean getIsBlockCloserThanBiome(char[] blockAndBiomeIdOutput, int color, int biomePriority) {
         BlockType block = getNearestBlock(color);
         TextureUtil.BiomeColor biome = getNearestBiome(color);
+
+        // Handle null returns from getNearestBlock/getNearestBiome
+        if (block == null || biome == null) {
+            return false;
+        }
+
         int blockColor = getColor(block);
         blockAndBiomeIdOutput[0] = block.getDefaultState().getOrdinalChar();
         blockAndBiomeIdOutput[1] = (char) biome.id;
@@ -859,6 +865,11 @@ public class TextureUtil implements TextureHolder {
     }
 
     protected int getBiomeMix(int[] biomeIdsOutput, int color) {
+        // Defensive check: ensure arrays are valid
+        if (validMixBiomeColors == null || validMixBiomeIds == null) {
+            return 0;
+        }
+
         long closest = Long.MAX_VALUE;
         int closestAverage = Integer.MAX_VALUE;
         long min = Long.MAX_VALUE;
@@ -866,7 +877,9 @@ public class TextureUtil implements TextureHolder {
         int green1 = (color >> 8) & 0xFF;
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
-        for (int i = 0; i < validMixBiomeColors.length; i++) {
+        // Use Math.min to prevent array index issues if lengths don't match
+        int maxIndex = Math.min(validMixBiomeColors.length, validMixBiomeIds.length);
+        for (int i = 0; i < maxIndex; i++) {
             int other = validMixBiomeColors[i];
             if (((other >> 24) & 0xFF) == alpha) {
                 long distance = colorDistance(red1, green1, blue1, other);
@@ -1180,13 +1193,14 @@ public class TextureUtil implements TextureHolder {
     protected void calculateLayerArrays() {
         // Defensive check: ensure arrays are valid before processing
         if (validBlockIds == null || validColors == null || validBlockIds.length == 0 || validColors.length == 0) {
-            LOGGER.warn("Cannot calculate layer arrays: validBlockIds or validColors is empty");
+            // Initialize empty arrays if inputs are invalid
             this.validLayerColors = new int[0];
             this.validLayerBlocks = new int[0][];
             return;
         }
 
         Int2ObjectOpenHashMap<int[]> colorLayerMap = new Int2ObjectOpenHashMap<>();
+        // Use Math.min to prevent array index issues if lengths don't match
         int maxIndex = Math.min(validBlockIds.length, validColors.length);
         for (int i = 0; i < maxIndex; i++) {
             int color = validColors[i];
@@ -1221,9 +1235,8 @@ public class TextureUtil implements TextureHolder {
     }
 
     protected BlockType getNearestBlock(int color, boolean darker) {
-        // Defensive check: ensure arrays are valid and not empty
-        if (validColors == null || validBlockIds == null || validColors.length == 0) {
-            LOGGER.warn("No valid colors available for block matching");
+        // Defensive check: ensure arrays are valid
+        if (validColors == null || validBlockIds == null) {
             return null;
         }
 
@@ -1234,6 +1247,7 @@ public class TextureUtil implements TextureHolder {
         int blue1 = (color) & 0xFF;
         int alpha = (color >> 24) & 0xFF;
         int intensity1 = 2 * red1 + 4 * green1 + 3 * blue1;
+        // Use Math.min to prevent array index issues if lengths don't match
         int maxIndex = Math.min(validColors.length, validBlockIds.length);
         for (int i = 0; i < maxIndex; i++) {
             int other = validColors[i];

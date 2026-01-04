@@ -50,13 +50,20 @@ public class CleanTextureUtil extends TextureUtil {
         List<Integer> validColorsList = new ArrayList<>();
         List<Integer> validBlockIdsList = new ArrayList<>();
 
-        for (int i = 0; i < parent.validBlockIds.length; i++) {
-            int combined = parent.validBlockIds[i];
-            long distance = parent.blockDistance[combined];
-            if (distance >= min && distance <= max) {
-                int color = parent.validColors[i];
-                validColorsList.add(color);
-                validBlockIdsList.add(combined);
+        // Defensive check: ensure parent arrays are valid
+        if (parent.validBlockIds != null && parent.validColors != null && parent.blockDistance != null) {
+            int arrayLength = Math.min(parent.validBlockIds.length, parent.validColors.length);
+            for (int i = 0; i < arrayLength; i++) {
+                int combined = parent.validBlockIds[i];
+                // Bounds check: ensure combined is within blockDistance array
+                if (combined >= 0 && combined < parent.blockDistance.length) {
+                    long distance = parent.blockDistance[combined];
+                    if (distance >= min && distance <= max) {
+                        int color = parent.validColors[i];
+                        validColorsList.add(color);
+                        validBlockIdsList.add(combined);
+                    }
+                }
             }
         }
 
